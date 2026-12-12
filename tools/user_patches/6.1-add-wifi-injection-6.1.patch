@@ -98,15 +98,23 @@ index 3e37a045f702..5a28fe5e67a8 100644
  
  	hw->wiphy->interface_modes =
  		BIT(NL80211_IFTYPE_MESH_POINT) |
-diff --git a/net/mac80211/cfg.c b/net/mac80211/cfg.c
-index c5be6bf2f00d..fa005b2c5e05 100644
---- a/net/mac80211/cfg.c
+diff --git --- a/net/mac80211/cfg.c
 +++ b/net/mac80211/cfg.c
-@@ -920,8 +920,8 @@ static int ieee80211_set_monitor_channel(struct wiphy *wiphy,
- 			ieee80211_link_release_channel(&sdata->deflink);
- 			ret = ieee80211_link_use_channel(&sdata->deflink,
- 							 chandef,
- 							 IEEE80211_CHANCTX_EXCLUSIVE);
+@@ -915,11 +915,11 @@ static int ieee80211_set_monitor_channel(struct wiphy *wiphy,
+ {
+ 	struct ieee80211_local *local = wiphy_priv(wiphy);
+ 	struct ieee80211_sub_if_data *sdata;
+ 	int ret = 0;
+ 
+-	if (cfg80211_chandef_identical(&local->monitor_chandef, chandef))
+-		return 0;
+-
+ 	lockdep_assert_wiphy(local->hw.wiphy);
+ 
+-	if (local->use_chanctx) {
++	if (cfg80211_chandef_identical(&local->monitor_chandef, chandef))
++		return 0;
+
  		}
 -	} else if (local->open_count == local->monitors) {
 +	} else /*if (local->open_count == local->monitors)*/ {
