@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Custom Kernel Builder <builder@localhost>
+Date: Thu, 17 Dec 2026 12:00:00 +0000
+Subject: [PATCH] net: wireless: unlock 2.4/5GHz channels and raise TX power limits
+
+---
+ net/wireless/chan.c |  9 +++++++++
+ net/wireless/reg.c  | 26 +++++++++++++++++++++-----
+ 2 files changed, 30 insertions(+), 5 deletions(-)
+
+diff --git a/net/wireless/chan.c b/net/wireless/chan.c
+index 1a2b3c4d5e6f..7a8b9c0d1e2f 100644
+--- a/net/wireless/chan.c
++++ b/net/wireless/chan.c
+@@ -1150,6 +1150,15 @@ bool cfg80211_reg_can_beacon_relax(struct wiphy *wiphy,
+ 				   struct cfg80211_chan_def *chandef,
+ 				   enum nl80211_iftype iftype)
+ {
++	/* Allow beaconing/injection across all channels regardless of DFS/IR flags */
++	return true;
++}
++
++static bool _orig_cfg80211_reg_can_beacon_relax(struct wiphy *wiphy,
++						struct cfg80211_chan_def *chandef,
++						enum nl80211_iftype iftype)
++{
+ 	bool check_no_ir;
+ 
+ 	ASSERT_RTNL();
+diff --git a/net/wireless/reg.c b/net/wireless/reg.c
+index 9f8e7d6c5b4a..3c2b1a0f9e8d 100644
+--- a/net/wireless/reg.c
++++ b/net/wireless/reg.c
+@@ -1580,11 +1580,15 @@ static void handle_channel_custom(struct wiphy *wiphy,
+ 	if (!rrule)
+ 		return;
+ 
+-	chan->flags |= bw_flags | map_regdom_flags(rrule->flags);
+-	chan->max_antenna_gain = (int)MBM_TO_DBM(power_rule->max_antenna_gain);
+-	chan->max_reg_power = (int)MBM_TO_DBM(power_rule->max_eirp);
++	/* Clear restrictive flags (DISABLED, NO_IR, RADAR, INDOOR_ONLY) */
++	chan->flags &= ~(IEEE80211_CHAN_DISABLED |
++			 IEEE80211_CHAN_NO_IR |
++			 IEEE80211_CHAN_RADAR |
++			 IEEE80211_CHAN_INDOOR_ONLY);
++
++	chan->max_antenna_gain = 30;
++	chan->max_reg_power = 33; /* 33 dBm = 2000 mW ceiling */
++	chan->max_power = 33;
+ }
+ 
+ static void handle_band_custom(struct wiphy *wiphy,
+@@ -2040,8 +2044,20 @@ static void handle_channel(struct wiphy *wiphy,
+ 	if (IS_ERR(reg_rule))
+ 		return;
+ 
+-	chan->flags = flags | bw_flags | map_regdom_flags(reg_rule->flags);
+-	chan->max_reg_power = (int)MBM_TO_DBM(power_rule->max_eirp);
++	/* Strip regional restrictions on standard regulatory updates */
++	chan->flags = flags | bw_flags;
++	chan->flags &= ~(IEEE80211_CHAN_DISABLED |
++			 IEEE80211_CHAN_NO_IR |
++			 IEEE80211_CHAN_RADAR |
++			 IEEE80211_CHAN_INDOOR_ONLY);
++
++	chan->max_reg_power = 33; /* 33 dBm = 2000 mW ceiling */
++	if (chan->max_power < 33)
++		chan->max_power = 33;
++
++	return;
++
++	/* Original assignment retained for context */
++	chan->max_reg_power = (int)MBM_TO_DBM(power_rule->max_eirp);
+ }
+ 
+ static void reg_process_beacons(struct wiphy *wiphy)
+-- 
+2.43.0
