@@ -472,6 +472,8 @@ jobs:
             # Fetch directly from the master branch
             curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.c" -o "$NOMOUNT_DIR/nomount.c"
             curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.h" -o "$NOMOUNT_DIR/nomount.h"
+      - name: adding my usb wireless driver
+        run: ./scripts/mydriver.sh
           fi
 
           echo ">>> Injecting user source files into common tree..."
