@@ -1,6 +1,3 @@
-
-
-
 # --- NetHunter & External USB Wi-Fi ---
 CONFIG_MAC80211=y
 CONFIG_MAC80211_MESH=y
