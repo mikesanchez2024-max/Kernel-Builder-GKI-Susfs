@@ -34,12 +34,21 @@ CONFIG_NET_SCH_CAKE=y
 CONFIG_DUMMY=y
 
 # Core Wi-Fi & Monitor Mode / Packet Injection
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
+CONFIG_MODVERSIONS=y
 CONFIG_WIRELESS=y
 CONFIG_CFG80211=y
-CONFIG_CFG80211_WEXT=y
 CONFIG_MAC80211=y
 CONFIG_MAC80211_MESH=y
 CONFIG_MAC80211_LEDS=y
+CONFIG_RFKILL=y
+
+# Keep WEXT disabled on 6.1 GKI to prevent kernel panics with iwconfig
+# CONFIG_CFG80211_WEXT is not set
+
+# Disable in-tree RTW88 8812AU to prevent driver conflicts
+# CONFIG_RTW88_8812AU is not set
 
 # Common External USB Wi-Fi Chipsets (Atheros, Realtek, MediaTek, Ralink)
 CONFIG_WLAN=y
