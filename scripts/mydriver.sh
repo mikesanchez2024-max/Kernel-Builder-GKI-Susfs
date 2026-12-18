@@ -2,16 +2,16 @@
 set -euo pipefail
 
 # Locate kernel source root (handles both repo root and direct common/ checkouts)
-if [ -d "common/drivers/net/wireless/realtek" ]; then
+if [ -d "aosp/drivers/net/wireless/realtek" ]; then
     KERNEL_DIR="common"
-elif [ -d "drivers/net/wireless/realtek" ]; then
+elif [ -d "aosp/drivers/net/wireless/realtek" ]; then
     KERNEL_DIR="."
 else
     echo "Error: Could not locate drivers/net/wireless/realtek directory."
     exit 1
 fi
 
-REALTEK_DIR="${KERNEL_DIR}/drivers/net/wireless/realtek"
+REALTEK_DIR="${KERNEL_DIR}aosp/drivers/net/wireless/realtek"
 DRIVER_DIR="${REALTEK_DIR}/rtl8812au"
 
 echo "[*] Cleaning any existing rtl8812au directory..."
