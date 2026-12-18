@@ -473,10 +473,7 @@ jobs:
             curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.c" -o "$NOMOUNT_DIR/nomount.c"
             curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.h" -o "$NOMOUNT_DIR/nomount.h"
           fi  
-      - name: Integrate aircrack-ng rtl8812au driver
-        run: |
-          chmod +x scripts/mydriver.sh
-          ./scripts/mydriver.sh
+        
 
           echo ">>> Injecting user source files into common tree..."
           shopt -s dotglob nullglob
