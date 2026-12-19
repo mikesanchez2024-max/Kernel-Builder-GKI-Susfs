@@ -9,9 +9,9 @@ on:
         type: choice
         options:
           - stable
-          - dynamic 
+          - dynamic
           - main
-          
+
       build_name:
         description: "Build Name"
         required: true
@@ -37,8 +37,8 @@ on:
         description: "Integrate Root Manager and SUSFS? (Select main channel for kernel root without susfs)"
         required: false
         type: boolean
-        default: true      
-        
+        default: true
+
       enable_net_opts:
         description: "Inject Network Optimizations (BBR, CAKE, FastOpen, ECN)"
         required: false
@@ -50,12 +50,12 @@ on:
         required: false
         type: boolean
         default: false
-        
+
       ota_url:
         description: "Full OTA ZIP URL (blank produces AK3 zip)"
         required: false
         type: string
-        
+
       custom_uname_r:
         description: |
           Custom uname -r
@@ -73,6 +73,7 @@ on:
         required: false
         type: string
         default: ''
+
 env:
   MANIFEST_URL: https://android.googlesource.com/kernel/manifest
   OTA_URL: ${{ inputs.ota_url }}
@@ -122,16 +123,12 @@ jobs:
           echo "=== Verified Memory Configuration ==="
           free -h
 
-      - name: Checkout Repository
-        uses: actions/checkout@v6
-
       - name: Resolve Manifest Branch from Database
         id: resolve_manifest
         run: |
           TARGET_RAW="${{ inputs.target_version }}"
           echo ">>> Raw input received: $TARGET_RAW"
 
-          # Regex to extract only the first instance of an X.Y.Z version format
           TARGET=$(echo "$TARGET_RAW" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1)
 
           if [ -z "$TARGET" ]; then
@@ -141,37 +138,29 @@ jobs:
 
           echo ">>> Clean Target Version extracted: $TARGET"
 
-          # Extract the base version (e.g., turns 6.1.145 into 6.1)
           BASE_VER=$(echo "$TARGET" | cut -d. -f1,2)
           DB_FILE="tools/master_kernel_db.json"
           MANIFEST_BRANCH=""
-             
-          # Export to global runner environment immediately
+
           echo "BASE_VER=$BASE_VER" >> $GITHUB_ENV
-          
-          # --- QUERY UNIFIED JSON DATABASE ---
+
           if [ -f "$DB_FILE" ]; then
               echo ">>> Querying $DB_FILE for branch match..."
-
-              # Extract the exact matching dictionary block for the kernel version
               JSON_RESULT=$(jq -r ".[\"$BASE_VER\"][] | select(.kernel == \"$TARGET\")" "$DB_FILE" 2>/dev/null || true)
 
               if [ -n "$JSON_RESULT" ]; then
                   A_VER=$(echo "$JSON_RESULT" | jq -r '.android_version')
                   K_DATE=$(echo "$JSON_RESULT" | jq -r '.date')
                   MANIFEST_BRANCH="common-${A_VER}-${BASE_VER}-${K_DATE}"
-
                   echo ">>> Precise match found in DB!"
               fi
           else
               echo "[-] Warning: Database file $DB_FILE not found in the repository."
           fi
 
-          # --- LTS FALLBACK & CRASH LOGIC ---
           if [ -z "$MANIFEST_BRANCH" ]; then
               echo "[-] Exact version not mapped. Bypassing database and defaulting to standard LTS branch..."
 
-              # Map standard GKI kernel bases to their logical LTS branches
               case "$BASE_VER" in
                   "5.10") ANDROID_VER="android12" ;;
                   "5.15") ANDROID_VER="android13" ;;
@@ -180,7 +169,6 @@ jobs:
                   "6.12") ANDROID_VER="android16" ;;
                   "6.18") ANDROID_VER="android17" ;;
                   *)
-                      # Total nonsense kills the build
                       echo "[-] Error: Unsupported base version $BASE_VER. Cannot resolve a valid LTS branch."
                       exit 1
                       ;;
@@ -191,7 +179,6 @@ jobs:
 
           echo ">>> Target Branch successfully resolved: $MANIFEST_BRANCH"
 
-          # Export to environment for subsequent sync steps
           echo "MANIFEST_BRANCH=${MANIFEST_BRANCH}" >> $GITHUB_ENV
           echo "ROOT_MANAGER=${{ inputs.root_manager }}" >> $GITHUB_ENV
           echo "MANIFEST_URL=https://android.googlesource.com/kernel/manifest" >> $GITHUB_ENV
@@ -201,7 +188,6 @@ jobs:
         run: |
           echo "=== Configuring Build Channel: ${{ inputs.build_channel }} ==="
 
-          # 1. Define global upstream quirks based on the selected variant using local variables
           case "${{ inputs.root_manager }}" in
             "KernelSU-Next")
               U_REPO="KernelSU-Next/KernelSU-Next"
@@ -225,12 +211,10 @@ jobs:
               ;;
           esac
 
-          # Export global variables to the runner environment for subsequent steps
           echo "UPSTREAM_REPO=$U_REPO" >> $GITHUB_ENV
           echo "TARGET_BRANCH=$T_BRANCH" >> $GITHUB_ENV
           echo "WORKFLOW_FILE=$W_FILE" >> $GITHUB_ENV
 
-          # 2. Route the variant to the appropriate build engine
           if [ "${{ inputs.build_channel }}" == "dynamic" ]; then
             echo ">>> Routing ${{ inputs.root_manager }} to Automated Dynamic Transplant..."
             echo "USE_DYNAMIC_TRANSPLANT=true" >> $GITHUB_ENV
@@ -262,11 +246,11 @@ jobs:
           set -euo pipefail
           rm -rf kernel_workspace && mkdir -p kernel_workspace && cd kernel_workspace
           repo init -u "$MANIFEST_URL" -b "$MANIFEST_BRANCH" --depth=1
-          
+
           MAX_RETRIES=3
           for i in $(seq 1 $MAX_RETRIES); do
             echo ">>> Running repo sync (Attempt $i of $MAX_RETRIES)..."
-            
+
             if repo sync -c --no-tags --no-clone-bundle --current-branch -j$(nproc); then
               echo ">>> Repo sync successful!"
               break
@@ -280,14 +264,12 @@ jobs:
             fi
           done
 
-          # Capture the PURE Google hash AND the official Unix timestamp (or apply user overrides)
           cd common
 
           INPUT_R="${{ inputs.custom_uname_r }}"
           INPUT_V="${{ inputs.custom_uname_v }}"
 
           if [ -n "$INPUT_R" ]; then
-            # Strip any leading/trailing whitespace and extract everything after '-g' (preserving -abXXXX)
             CLEAN_HASH=$(echo "$INPUT_R" | xargs | sed -E 's/^.*-g([0-9a-fA-F]+.*)$/\1/; s/^g([0-9a-fA-F]+)/\1/')
             echo "OFFICIAL_HASH=$CLEAN_HASH" >> $GITHUB_ENV
             echo ">>> [OVERRIDE] Using Custom Release Suffix: -g$CLEAN_HASH"
@@ -298,7 +280,6 @@ jobs:
           fi
 
           if [ -n "$INPUT_V" ]; then
-            # Strip '#1 SMP PREEMPT ' prefix if full uname -v was pasted
             CLEAN_DATE_STR=$(echo "$INPUT_V" | sed -E 's/^#[0-9]+[[:space:]]+(SMP[[:space:]]+)?(PREEMPT(_DYNAMIC|_RT)?[[:space:]]+)?//')
             if [[ "$CLEAN_DATE_STR" =~ ^[0-9]+$ ]]; then
               CUSTOM_EPOCH="$CLEAN_DATE_STR"
@@ -323,21 +304,18 @@ jobs:
               SUSFS_BRANCH=$(echo "$MANIFEST" | sed -E 's/common-(android[0-9]+-[0-9]+\.[0-9]+).*/gki-\1-dev/')
               echo ">>> Target SuSFS Branch mapped to: $SUSFS_BRANCH"
               echo "SUSFS_NEXT_REF=${SUSFS_BRANCH}" >> $GITHUB_ENV
-
-              # Export to GITHUB_ENV
               echo "SUSFS_BRANCH=${SUSFS_BRANCH}" >> $GITHUB_ENV
               echo ">>> Target SuSFS Branch set to: ${SUSFS_BRANCH}"
           else
               echo "[-] Warning: MANIFEST_BRANCH not found. Falling back to default."
               echo "SUSFS_BRANCH=gki-android14-6.1-dev" >> $GITHUB_ENV
           fi
-          
+
       - name: Resolve Upstream Hash and Artifacts
         if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true && (inputs.build_channel == 'dynamic' || inputs.build_channel == 'main')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Resolving upstream hash for ${{ inputs.root_manager }}
           if [ "${ROOT_MANAGER}" = "SukiSU-Nova" ]; then
               echo ">>> SukiSU-Nova: Resolving bleeding-edge main commit from Forgejo (fork fallback if fails)..."
               SHA=$(curl -4 --http1.1 -sL --connect-timeout 10 --max-time 20 \
@@ -373,30 +351,30 @@ jobs:
               RUNS_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" \
                 "https://api.github.com/repos/$UPSTREAM_REPO/actions/workflows/$WORKFLOW_FILE/runs?branch=$TARGET_BRANCH&status=success&per_page=15")
               RUN_DATA=$(echo "$RUNS_JSON" | jq -r '.workflow_runs[]? | "\(.id)|\(.head_sha)"')
-              
+
               for ENTRY in $RUN_DATA; do
                   RUN_ID=$(echo "$ENTRY" | cut -d'|' -f1)
                   SHA=$(echo "$ENTRY" | cut -d'|' -f2)
-                  
+
                   ARTIFACTS_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" "https://api.github.com/repos/$UPSTREAM_REPO/actions/runs/$RUN_ID/artifacts")
                   VALID_ARTIFACTS=$(echo "$ARTIFACTS_JSON" | jq -r '[.artifacts[]? | select(.name | test("(?i)(manager|kernelsu[_-]v|bakasu|sukisu)")) | select(.name | test("(?i)(debug|mappings|gradle|armeabi-v7a|universal|x86_64|riscv64)") | not) | select(.expired == false)] | length')
-                  
+
                   if [ "$VALID_ARTIFACTS" -gt 0 ]; then
                       echo ">>> SUCCESS! Found valid artifacts on Run ID: $RUN_ID (SHA: ${SHA:0:7})"
                       UPSTREAM_HASH="$SHA"
-                      
+
                       echo "UPSTREAM_HASH=$SHA" >> $GITHUB_ENV
                       echo "UPSTREAM_RUN_ID=$RUN_ID" >> $GITHUB_ENV
                       break
                   fi
               done
-              
+
               if [ -z "${UPSTREAM_HASH:-}" ]; then
                  echo "[-] FATAL: Could not resolve a valid Upstream Hash."
                  exit 1
               fi
           fi
-          
+
       - name: Restore SukiSU-Nova APK Cache
         if: inputs.root_manager == 'SukiSU-Nova' && inputs.enable_ksu_susfs == true
         id: sukisu_apk_cache
@@ -426,7 +404,7 @@ jobs:
         with:
           path: manager_apk
           key: sukisu-nova-apk-${{ env.UPSTREAM_HASH || format('v{0}', env.SUKISU_APK_VER) }}
-          
+
       - name: Integrate Root Manager (${{ inputs.root_manager }})
         if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true
         env:
@@ -468,17 +446,15 @@ jobs:
           if [ "$ENABLE_NOMOUNT" = "true" ]; then
             echo ">>> Fetching latest nomount source from master branch..."
             NOMOUNT_DIR="$(pwd)/tools/user_source/fs/nomount"
-            
-            # Fetch directly from the master branch
+            mkdir -p "$NOMOUNT_DIR"
+
             curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.c" -o "$NOMOUNT_DIR/nomount.c"
             curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.h" -o "$NOMOUNT_DIR/nomount.h"
-          fi  
-        
+          fi
 
           echo ">>> Injecting user source files into common tree..."
           shopt -s dotglob nullglob
-          
-          # Only attempt to copy if there are actually files in the directory
+
           SRC_FILES=($(pwd)/tools/user_source/*)
           if [ ${#SRC_FILES[@]} -gt 0 ]; then
             cp -r "$(pwd)/tools/user_source/"* kernel_workspace/common/
@@ -486,7 +462,7 @@ jobs:
           else
             echo "  -> No files found in tools/user_source/ to inject."
           fi
-          
+
           echo ">>> Source injection phase complete."
         shell: bash
 
@@ -494,7 +470,7 @@ jobs:
         if: inputs.enable_net_opts == true
         run: |
           PATCH_DIR="$(pwd)/tools/user_patches"
-          
+
           echo ">>> Target Base Version for patches: $BASE_VER"
 
           if [ -d "$PATCH_DIR" ]; then
@@ -507,17 +483,14 @@ jobs:
 
               for patch_file in "${patches[@]}"; do
                 filename=$(basename "$patch_file")
-                
-                # Condition 1: Exact BASE_VER match (e.g., 6.1-0001-fix.patch)
+
                 if [[ "$filename" == "${BASE_VER}-"* ]]; then
                   echo "  -> [MATCH] Applying version-specific patch: $filename..."
                   patch -p1 --no-backup-if-mismatch < "$patch_file" || { echo "[-] Patch failed: $filename"; exit 1; }
-                  
-                # Condition 2: Matches any other kernel version prefix (e.g., 6.6-0005.patch)
+
                 elif [[ "$filename" =~ ^[0-9]+\.[0-9]+- ]]; then
-                  continue # Silently skip non-matching versions
-                  
-                # Condition 3: Universal patch (e.g., 0007-security-fix.patch)
+                  continue
+
                 else
                   echo "  -> [GENERIC] Applying generic patch: $filename..."
                   patch -p1 --no-backup-if-mismatch < "$patch_file" || { echo "[-] Patch failed: $filename"; exit 1; }
@@ -537,11 +510,150 @@ jobs:
           ENABLE_NET_OPTS: ${{ inputs.enable_net_opts }}
           ROOT_MANAGER: ${{ inputs.root_manager }}
         run: |
-          # Injecting the REAL Google identity into the script session
           OFFICIAL_HASH=${{ env.OFFICIAL_HASH }} \
           OFFICIAL_DATE=${{ env.OFFICIAL_DATE }} \
           bash ./scripts/build_kernel.sh
-  
+
+      - name: Build NetHunter Wi-Fi Magisk Module
+        run: |
+          set -euo pipefail
+          MOD_DIR="work/magisk_wifi_mod"
+          mkdir -p "$MOD_DIR/META-INF/com/google/android"
+          mkdir -p "$MOD_DIR/modules"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/mediatek"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/ath10k/QCA9377/hw1.0"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/ath10k/QCA6174/hw3.0"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/brcm"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/mrvl"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/libertas"
+          mkdir -p "$MOD_DIR/system/vendor/firmware/zd1211"
+
+          # 1. Magisk installer wrapper & updater-script
+          cat << 'EOF' > "$MOD_DIR/META-INF/com/google/android/update-binary"
+          #!/sbin/sh
+          umask 022
+          ui_print() { echo "$1"; }
+          require_new_magisk() {
+            ui_print "Please install Magisk v20.4+!"
+            exit 1
+          }
+          OUTFD=$2
+          ZIPFILE=$3
+          mount /data 2>/dev/null
+          [ -f /data/adb/magisk/util_functions.sh ] || require_new_magisk
+          . /data/adb/magisk/util_functions.sh
+          install_module
+          exit 0
+          EOF
+
+          echo "#MAGISK" > "$MOD_DIR/META-INF/com/google/android/updater-script"
+
+          # 2. Module metadata
+          cat << 'EOF' > "$MOD_DIR/module.prop"
+          id=nethunter_usb_wifi
+          name=NetHunter USB Wi-Fi Drivers & Firmware
+          version=v1.0
+          versionCode=1
+          author=CustomGKI
+          description=Loads compiled USB Wi-Fi .ko modules and overlays linux-firmware .fw/.bin files for Kali NetHunter.
+          EOF
+
+          # 3. Collect all compiled wireless .ko files from kernel_workspace & out
+          echo ">>> Collecting compiled USB Wi-Fi .ko modules..."
+          find kernel_workspace out -path "*/drivers/net/wireless/*.ko" -exec cp -n {} "$MOD_DIR/modules/" \; 2>/dev/null || true
+          find kernel_workspace out -path "*/drivers/staging/rtl8712/*.ko" -exec cp -n {} "$MOD_DIR/modules/" \; 2>/dev/null || true
+          ls -lh "$MOD_DIR/modules/" || true
+
+          # 4. Download matching linux-firmware .fw and .bin files
+          echo ">>> Downloading linux-firmware binaries..."
+          FW_BASE="https://kernel.org"
+
+          # Atheros AR9271 / AR7010 / CARL9170 / AR5523
+          curl -fsSL "$FW_BASE/ath9k_htc/htc_9271-1.4.0.fw" -o "$MOD_DIR/system/vendor/firmware/htc_9271.fw" || true
+          curl -fsSL "$FW_BASE/ath9k_htc/htc_7010-1.4.0.fw" -o "$MOD_DIR/system/vendor/firmware/htc_7010.fw" || true
+          curl -fsSL "$FW_BASE/carl9170-1.fw" -o "$MOD_DIR/system/vendor/firmware/carl9170-1.fw" || true
+          curl -fsSL "$FW_BASE/ar5523.bin" -o "$MOD_DIR/system/vendor/firmware/ar5523.bin" || true
+
+          # Ralink RT2800USB / RT73USB
+          curl -fsSL "$FW_BASE/rt2870.bin" -o "$MOD_DIR/system/vendor/firmware/rt2870.bin" || true
+          curl -fsSL "$FW_BASE/rt73.bin" -o "$MOD_DIR/system/vendor/firmware/rt73.bin" || true
+
+          # MediaTek MT7601U / MT7610U / MT7612U / MT7921U
+          for fw in mt7601u.bin mt7610u.bin mt7662.bin mt7662_rom_patch.bin WIFI_MT7961_patch_mcu_1_2_hdr.bin WIFI_RAM_CODE_MT7961_1.bin; do
+            curl -fsSL "$FW_BASE/mediatek/$fw" -o "$MOD_DIR/system/vendor/firmware/mediatek/$fw" || true
+          done
+
+          # Realtek RTL8192CU / RTL8XXXU / R8712U
+          mkdir -p "$MOD_DIR/system/vendor/firmware/rtlwifi"
+          for fw in rtl8192cufw.bin rtl8192cufw_A.bin rtl8192cufw_B.bin rtl8192cufw_TMSC.bin rtl8192eu_nic.bin rtl8723bu_nic.bin rtl8712u.bin; do
+            curl -fsSL "$FW_BASE/rtlwifi/$fw" -o "$MOD_DIR/system/vendor/firmware/rtlwifi/$fw" || true
+          done
+
+          # Broadcom / Marvell / ZyDAS / Prism54
+          curl -fsSL "$FW_BASE/brcm/brcmfmac43143.bin" -o "$MOD_DIR/system/vendor/firmware/brcm/brcmfmac43143.bin" || true
+          curl -fsSL "$FW_BASE/brcm/brcmfmac43236b.bin" -o "$MOD_DIR/system/vendor/firmware/brcm/brcmfmac43236b.bin" || true
+          curl -fsSL "$FW_BASE/mrvl/usb8797_uapsta.bin" -o "$MOD_DIR/system/vendor/firmware/mrvl/usb8797_uapsta.bin" || true
+          curl -fsSL "$FW_BASE/mrvl/usb8897_uapsta.bin" -o "$MOD_DIR/system/vendor/firmware/mrvl/usb8897_uapsta.bin" || true
+          curl -fsSL "$FW_BASE/libertas/usb8388_v9.bin" -o "$MOD_DIR/system/vendor/firmware/libertas/usb8388_v9.bin" || true
+          curl -fsSL "$FW_BASE/isl3887usb" -o "$MOD_DIR/system/vendor/firmware/isl3887usb" || true
+
+          for fw in zd1211_ub zd1211_uphr zd1211_ur zd1211b_ub zd1211b_uphr zd1211b_ur; do
+            curl -fsSL "$FW_BASE/zd1211/$fw" -o "$MOD_DIR/system/vendor/firmware/zd1211/$fw" || true
+          done
+
+          # 5. Create service.sh to load modules in dependency order at boot
+          cat << 'EOF' > "$MOD_DIR/service.sh"
+          #!/system/bin/sh
+          MODDIR=${0%/*}
+
+          until [ "$(getprop sys.boot_completed)" = "1" ]; do
+            sleep 2
+          done
+
+          # Load shared wireless library modules first
+          CORE_MODS="
+            mt76-core
+            mt76-usb
+            mt76x02-lib
+            mt76x02-usb
+            mt76x0-common
+            mt76x2-common
+            mt76-connac-lib
+            mt7921-common
+            ath
+            ath9k_hw
+            ath9k_common
+            ath10k_core
+            rt2x00lib
+            rt2x00usb
+            rt2800lib
+            rt2800usb
+            rtlwifi
+            rtl_usb
+            rtl8192c-common
+            brcmutil
+            brcmfmac
+            libertas
+            mwifiex
+            p54common
+          "
+
+          for mod in $CORE_MODS; do
+            [ -f "$MODDIR/modules/${mod}.ko" ] && insmod "$MODDIR/modules/${mod}.ko" 2>/dev/null
+          done
+
+          # Load remaining chipset driver .ko modules
+          for ko in "$MODDIR/modules/"*.ko; do
+            [ -f "$ko" ] && insmod "$ko" 2>/dev/null
+          done
+          EOF
+          chmod 0755 "$MOD_DIR/service.sh"
+
+          # 6. Package into NetHunter-WiFi-Magisk.zip
+          mkdir -p out/final
+          (cd "$MOD_DIR" && zip -r9 "../../out/final/NetHunter-WiFi-Magisk.zip" ./*)
+          echo ">>> Built out/final/NetHunter-WiFi-Magisk.zip"
+
       - name: Inject KernelPatch (KPM) Engine
         if: inputs.root_manager == 'SukiSU-Nova' && inputs.enable_ksu_susfs == true
         run: |
@@ -611,7 +723,6 @@ jobs:
           mkdir -p out/final
           echo -e "MANIFEST_URL=${MANIFEST_URL}\nMANIFEST_BRANCH=${MANIFEST_BRANCH}\nOTA_URL=${OTA_URL}\nTIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')" > out/final/repack_metadata.txt
 
-          # Sanitize inputs.build_name: replace spaces and slashes with underscores
           SAFE_BUILD_NAME=$(echo "${{ inputs.build_name }}" | tr ' /' '__')
 
           AK3_REPO="https://github.com/shoey63/AnyKernel3.git"
@@ -619,94 +730,25 @@ jobs:
 
           if [ "$REPACK_ENABLED" != "true" ]; then
             echo ">>> No OTA provided. Falling back to AnyKernel3 Zip generation..."
-
-            # Prepend root manager to the standalone AK3 artifact name
             echo "ARTIFACT_NAME=${{ inputs.root_manager }}-${{ inputs.target_version }}-AK3" >> $GITHUB_ENV
 
             git clone --depth=1 -b "$AK3_BRANCH" "$AK3_REPO" AnyKernel3-Builder
             rm -rf AnyKernel3-Builder/.git AnyKernel3-Builder/README.md AnyKernel3-Builder/*placeholder
             cp -f out/Image AnyKernel3-Builder/
-            cp -r AnyKernel3-Builder/* out/final/
-
+            (cd AnyKernel3-Builder && zip -r9 "../out/final/${{ inputs.root_manager }}-${{ inputs.target_version }}-AK3.zip" ./*)
           else
             echo ">>> OTA Repack detected. Outputting standard boot image and AK3 zip."
-            # Use the sanitized name for the parent artifact zip
-            echo "ARTIFACT_NAME=${SAFE_BUILD_NAME}" >> $GITHUB_ENV
+            echo "ARTIFACT_NAME=${{ inputs.root_manager }}-${{ inputs.target_version }}-${SAFE_BUILD_NAME}" >> $GITHUB_ENV
 
-            # Generate the specific AK3 zip for inclusion in the artifact
             git clone --depth=1 -b "$AK3_BRANCH" "$AK3_REPO" AnyKernel3-Builder
             rm -rf AnyKernel3-Builder/.git AnyKernel3-Builder/README.md AnyKernel3-Builder/*placeholder
             cp -f out/Image AnyKernel3-Builder/
-
-            # Zip the AK3 payload explicitly into out/final/ with root manager prepended
-            cd AnyKernel3-Builder
-            zip -r9 "../out/final/${{ inputs.root_manager }}-${{ inputs.target_version }}-AK3.zip" *
-            cd ..
+            (cd AnyKernel3-Builder && zip -r9 "../out/final/${{ inputs.root_manager }}-${{ inputs.target_version }}-AK3.zip" ./*)
           fi
 
-          echo ">>> Final Artifact Directory:"
-          ls -lah out/final/
-          
-      - name: Fetch Matching Manager APK
-        if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true
-        id: fetch_manager
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VARIANT: ${{ inputs.root_manager }}
-          UPSTREAM_HASH: ${{ env.UPSTREAM_HASH }}
-        run: |
-          chmod +x scripts/fetch_manager.sh
-          ./scripts/fetch_manager.sh "$VARIANT" "$GH_TOKEN" "$UPSTREAM_HASH"
-
-      - name: Upload final artifact (Kernel)
-        uses: actions/upload-artifact@v7
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_NAME }}
-          path: out/final/
-          if-no-files-found: error
-          
-      - name: Fetch NoMount KernelSU Module
-        if: inputs.enable_nomount == true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo ">>> Fetching latest stable NoMount release module..."
-          mkdir -p nomount_extracted
-          
-          # 1. Query GitHub API for the latest release
-          RELEASE_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" \
-            "https://api.github.com/repos/maxsteeel/nomount/releases/latest")
-          
-          # 2. Extract the browser_download_url for the zip asset
-          DOWNLOAD_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | endswith(".zip")) | .browser_download_url' | head -n 1)
-          
-          if [ -n "$DOWNLOAD_URL" ] && [ "$DOWNLOAD_URL" != "null" ]; then
-            echo "  -> Found latest release artifact. Downloading from: $DOWNLOAD_URL"
-            curl -sL -o temp_module.zip "$DOWNLOAD_URL"
-            
-            echo "  -> Extracting module..."
-            unzip -q temp_module.zip -d nomount_extracted/
-            rm temp_module.zip
-            echo "  -> Success! Extracted contents:"
-            ls -la nomount_extracted/
-          else
-            echo "[-] Failed to find a valid zip artifact in the latest release."
-            exit 1
-          fi
-        shell: bash
-
-      - name: Upload NoMount Module
-        if: inputs.enable_nomount == true
-        uses: actions/upload-artifact@v7
-        with:
-          name: NoMount-KSU-Module
-          path: nomount_extracted/
-          if-no-files-found: warn
-
-      - name: Upload Manager APK
-        if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ inputs.root_manager }}-Manager
-          path: manager_apk/*.apk
+          path: out/final/*
           if-no-files-found: error
