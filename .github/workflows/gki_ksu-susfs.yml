@@ -75,7 +75,7 @@ on:
         default: ''
 
 env:
-  MANIFEST_URL: https://googlesource.com
+  MANIFEST_URL: https://android.googlesource.com/kernel/manifest
   OTA_URL: ${{ inputs.ota_url }}
 
 jobs:
@@ -237,7 +237,7 @@ jobs:
       - name: Setup repo tool
         run: |
           mkdir -p "$HOME/bin"
-          curl -fsSL https://googleapis.com -o "$HOME/bin/repo"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
