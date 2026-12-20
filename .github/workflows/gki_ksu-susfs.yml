@@ -802,7 +802,7 @@ jobs:
 
           SAFE_BUILD_NAME=$(echo "${{ inputs.build_name }}" | tr ' /' '__')
 
-          AK3_REPO="https://github.com"
+          AK3_REPO="https://github.com/shoey63/AnyKernel3.git"
           AK3_BRANCH="master"
 
           if [ "$REPACK_ENABLED" != "true" ]; then
