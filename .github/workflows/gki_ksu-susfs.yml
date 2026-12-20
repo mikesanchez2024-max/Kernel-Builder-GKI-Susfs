@@ -75,7 +75,7 @@ on:
         default: ''
 
 env:
-  MANIFEST_URL: https://android.googlesource.com/kernel/manifest
+  MANIFEST_URL: https://googlesource.com
   OTA_URL: ${{ inputs.ota_url }}
 
 jobs:
@@ -181,7 +181,7 @@ jobs:
 
           echo "MANIFEST_BRANCH=${MANIFEST_BRANCH}" >> $GITHUB_ENV
           echo "ROOT_MANAGER=${{ inputs.root_manager }}" >> $GITHUB_ENV
-          echo "MANIFEST_URL=https://android.googlesource.com/kernel/manifest" >> $GITHUB_ENV
+          echo "MANIFEST_URL=https://googlesource.com" >> $GITHUB_ENV
 
       - name: Configure Build Channels
         if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true
@@ -219,17 +219,17 @@ jobs:
             echo ">>> Routing ${{ inputs.root_manager }} to Automated Dynamic Transplant..."
             echo "USE_DYNAMIC_TRANSPLANT=true" >> $GITHUB_ENV
             if [ "${{ inputs.root_manager }}" == "SukiSU-Nova" ]; then
-              echo "KSU_VARIANT_REPO_URL=https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git" >> $GITHUB_ENV
+              echo "KSU_VARIANT_REPO_URL=https://shirkneko.top" >> $GITHUB_ENV
             else
-              echo "KSU_VARIANT_REPO_URL=https://github.com/$U_REPO.git" >> $GITHUB_ENV
+              echo "KSU_VARIANT_REPO_URL=https://github.com" >> $GITHUB_ENV
             fi
             echo "KSU_VARIANT_REF=$T_BRANCH" >> $GITHUB_ENV
-            echo "SUSFS_REPO_URL=https://gitlab.com/simonpunk/susfs4ksu.git" >> $GITHUB_ENV
+            echo "SUSFS_REPO_URL=https://gitlab.com" >> $GITHUB_ENV
           else
             echo ">>> Routing ${{ inputs.root_manager }} to Safe Fallback Fork (Stable branch)..."
             echo "USE_DYNAMIC_TRANSPLANT=false" >> $GITHUB_ENV
-            echo "SUSFS_REPO_URL=https://gitlab.com/shoey63/susfs4ksu.git" >> $GITHUB_ENV
-            echo "KSU_VARIANT_REPO_URL=https://github.com/shoey63/${{ inputs.root_manager }}.git" >> $GITHUB_ENV
+            echo "SUSFS_REPO_URL=https://gitlab.com" >> $GITHUB_ENV
+            echo "KSU_VARIANT_REPO_URL=https://github.com{{ inputs.root_manager }}.git" >> $GITHUB_ENV
             echo "KSU_VARIANT_REF=${{ inputs.build_channel }}" >> $GITHUB_ENV
           fi
         shell: bash
@@ -237,7 +237,7 @@ jobs:
       - name: Setup repo tool
         run: |
           mkdir -p "$HOME/bin"
-          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          curl -fsSL https://googleapis.com -o "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
@@ -319,28 +319,28 @@ jobs:
           if [ "${ROOT_MANAGER}" = "SukiSU-Nova" ]; then
               echo ">>> SukiSU-Nova: Resolving bleeding-edge main commit from Forgejo (fork fallback if fails)..."
               SHA=$(curl -4 --http1.1 -sL --connect-timeout 10 --max-time 20 \
-                "https://git.zako.shirkneko.top:20004/api/v1/repos/shirkneko/SukiSU/releases/tags/manager-ci" 2>/dev/null \
+                "https://shirkneko.top" 2>/dev/null \
                 | jq -r '.target_commitish // empty' 2>/dev/null || true)
               SOURCE="Forgejo manager-ci release"
 
               if ! [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
                   SHA=$(timeout 30 git -c http.version=HTTP/1.1 ls-remote \
-                    "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git" "refs/heads/$TARGET_BRANCH" 2>/dev/null \
+                    "https://shirkneko.top" "refs/heads/$TARGET_BRANCH" 2>/dev/null \
                     | awk '{print $1}' || true)
                   SOURCE="Forgejo git ls-remote"
               fi
 
               if [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
                   echo ">>> SUCCESS! Resolved ${SOURCE} SHA: ${SHA:0:7}"
-                  echo "UPSTREAM_HASH=$SHA" >> "$GITHUB_ENV"
-                  echo "UPSTREAM_RUN_ID=forgejo-manager-ci" >> "$GITHUB_ENV"
+                  echo "UPSTREAM_HASH=$SHA" >> $GITHUB_ENV
+                  echo "UPSTREAM_RUN_ID=forgejo-manager-ci" >> $GITHUB_ENV
               else
                   echo "[-] Warning: Forgejo unreachable. Falling back to shoey63/SukiSU-Nova..."
-                  SHA=$(git ls-remote "https://github.com/shoey63/SukiSU-Nova.git" "refs/heads/$TARGET_BRANCH" 2>/dev/null | awk '{print $1}' || true)
+                  SHA=$(git ls-remote "https://github.com" "refs/heads/$TARGET_BRANCH" 2>/dev/null | awk '{print $1}' || true)
                   if [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
                       echo ">>> SUCCESS! Resolved fork main SHA via fallback: ${SHA:0:7}"
-                      echo "UPSTREAM_HASH=$SHA" >> "$GITHUB_ENV"
-                      echo "UPSTREAM_RUN_ID=fork-fallback" >> "$GITHUB_ENV"
+                      echo "UPSTREAM_HASH=$SHA" >> $GITHUB_ENV
+                      echo "UPSTREAM_RUN_ID=fork-fallback" >> $GITHUB_ENV
                   else
                       echo "[-] FATAL: Failed to resolve SukiSU-Nova Upstream Hash from both Forgejo and shoey63/SukiSU-Nova."
                       exit 1
@@ -349,14 +349,14 @@ jobs:
           else
               echo ">>> Dynamic Channel: Hunting for latest valid run in $UPSTREAM_REPO..."
               RUNS_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" \
-                "https://api.github.com/repos/$UPSTREAM_REPO/actions/workflows/$WORKFLOW_FILE/runs?branch=$TARGET_BRANCH&status=success&per_page=15")
+                "https://github.com")
               RUN_DATA=$(echo "$RUNS_JSON" | jq -r '.workflow_runs[]? | "\(.id)|\(.head_sha)"')
 
               for ENTRY in $RUN_DATA; do
                   RUN_ID=$(echo "$ENTRY" | cut -d'|' -f1)
                   SHA=$(echo "$ENTRY" | cut -d'|' -f2)
 
-                  ARTIFACTS_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" "https://api.github.com/repos/$UPSTREAM_REPO/actions/runs/$RUN_ID/artifacts")
+                  ARTIFACTS_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" "https://github.com")
                   VALID_ARTIFACTS=$(echo "$ARTIFACTS_JSON" | jq -r '[.artifacts[]? | select(.name | test("(?i)(manager|kernelsu[_-]v|bakasu|sukisu)")) | select(.name | test("(?i)(debug|mappings|gradle|armeabi-v7a|universal|x86_64|riscv64)") | not) | select(.expired == false)] | length')
 
                   if [ "$VALID_ARTIFACTS" -gt 0 ]; then
@@ -448,8 +448,8 @@ jobs:
             NOMOUNT_DIR="$(pwd)/tools/user_source/fs/nomount"
             mkdir -p "$NOMOUNT_DIR"
 
-            curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.c" -o "$NOMOUNT_DIR/nomount.c"
-            curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.h" -o "$NOMOUNT_DIR/nomount.h"
+            curl -sSL "https://githubusercontent.com" -o "$NOMOUNT_DIR/nomount.c"
+            curl -sSL "https://githubusercontent.com" -o "$NOMOUNT_DIR/nomount.h"
           fi
 
           echo ">>> Injecting user source files into common tree..."
@@ -504,7 +504,7 @@ jobs:
           fi
         shell: bash
 
-            - name: Build common kernel Image
+      - name: Build common kernel Image
         env:
           ENABLE_NOMOUNT: ${{ inputs.enable_nomount }}
           ENABLE_NET_OPTS: ${{ inputs.enable_net_opts }}
@@ -745,10 +745,10 @@ jobs:
           echo "::group::Compiling kptools from source (Forgejo primary, GitHub fallback)"
           rm -rf kp_src
           if ! timeout 45 git -c http.version=HTTP/1.1 clone --depth 1 \
-              https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_KernelPatch_patch.git kp_src; then
+              https://shirkneko.top kp_src; then
               echo "  [!] Forgejo clone failed/timed out; falling back to GitHub mirror..."
               rm -rf kp_src
-              git clone --depth 1 https://github.com/SukiSU-Nova/SukiSU_KernelPatch_patch.git kp_src
+              git clone --depth 1 https://github.com kp_src
           fi
           make -C kp_src/tools
           echo "::endgroup::"
@@ -766,7 +766,7 @@ jobs:
         run: |
           python3 -m venv .venv
           source .venv/bin/activate
-          pip install git+https://github.com/shoey63/payload-dumper
+          pip install git+https://github.com
           mkdir -p work/stock
           python3 ./scripts/ota_pull.py \
             --source "$OTA_URL" \
@@ -802,7 +802,7 @@ jobs:
 
           SAFE_BUILD_NAME=$(echo "${{ inputs.build_name }}" | tr ' /' '__')
 
-          AK3_REPO="https://github.com/shoey63/AnyKernel3.git"
+          AK3_REPO="https://github.com"
           AK3_BRANCH="master"
 
           if [ "$REPACK_ENABLED" != "true" ]; then
@@ -829,4 +829,3 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}
           path: out/final/*
           if-no-files-found: error
-
