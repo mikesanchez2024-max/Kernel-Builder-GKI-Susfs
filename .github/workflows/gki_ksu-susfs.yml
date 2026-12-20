@@ -181,7 +181,7 @@ jobs:
 
           echo "MANIFEST_BRANCH=${MANIFEST_BRANCH}" >> $GITHUB_ENV
           echo "ROOT_MANAGER=${{ inputs.root_manager }}" >> $GITHUB_ENV
-          echo "MANIFEST_URL=https://googlesource.com" >> $GITHUB_ENV
+          echo "MANIFEST_URL=https://android.googlesource.com/kernel/manifest" >> $GITHUB_ENV
 
       - name: Configure Build Channels
         if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true
