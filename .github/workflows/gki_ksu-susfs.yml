@@ -766,7 +766,7 @@ jobs:
         run: |
           python3 -m venv .venv
           source .venv/bin/activate
-          pip install git+https://github.com
+          pip install git+https://github.com/shoey63/payload-dumper
           mkdir -p work/stock
           python3 ./scripts/ota_pull.py \
             --source "$OTA_URL" \
